@@ -2,6 +2,10 @@
   "name": "smart-paste",
   "displayName": "Smart Paste",
   "publisher": "jason",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jzqazken/smart-paste.git"
+  },
   "description": "",
   "version": "0.0.1",
   "engines": {
