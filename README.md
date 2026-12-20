@@ -1,4 +1,4 @@
-# Smart Paste
+# Clean Paste for Python
 
 Paste code copied from books, PDFs and web pages into Python files with the indentation fixed and junk removed, using an AI model of your choice.
 

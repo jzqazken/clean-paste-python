@@ -1,38 +1,42 @@
 {
-  "name": "smart-paste",
-  "displayName": "Smart Paste",
+  "name": "clean-paste-python",
+  "displayName": "Clean Paste for Python",
   "publisher": "jason",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jzqazken/smart-paste.git"
+    "url": "https://github.com/jzqazken/clean-paste-python.git"
   },
-  "description": "",
-  "version": "0.0.1",
+  "description": "Fix indentation and remove junk when pasting code from books, PDFs and web pages into Python files.",
+  "version": "0.1.0",
   "engines": {
     "vscode": "^1.150.0"
   },
   "categories": [
+    "Formatters",
     "Other"
+  ],
+  "keywords": [
+    "python",
+    "paste",
+    "indentation",
+    "pdf",
+    "ai"
   ],
   "activationEvents": [],
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
       {
-        "command": "smart-paste.helloWorld",
-        "title": "Hello World"
+        "command": "clean-paste.setApiKey",
+        "title": "Clean Paste: Set API Key"
       },
       {
-        "command": "smart-paste.setApiKey",
-        "title": "Smart Paste: Set API Key"
-      },
-      {
-        "command": "smart-paste.paste",
-        "title": "Smart Paste: Paste"
+        "command": "clean-paste.paste",
+        "title": "Clean Paste: Paste"
       }
     ],
     "configuration": {
-      "title": "Smart Paste",
+      "title": "Clean Paste",
       "properties": {
         "smartPaste.provider": {
           "type": "string",
@@ -60,7 +64,7 @@
     },
     "keybindings": [
       {
-        "command": "smart-paste.paste",
+        "command": "clean-paste.paste",
         "key": "cmd+v",
         "when": "editorTextFocus && editorLangId == python"
       },

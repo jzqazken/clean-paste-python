@@ -27,10 +27,14 @@ Do not:
 Output only the code, with no explanation and no markdown fences.`;
 
 const TIMEOUT_MS = 30000;
+const CONNECT_TIMEOUT_MS = 10000;
 
 function log(msg: string) {
-	console.log(`[smart-paste] ${msg}`);
+	console.log(`[clean-paste] ${msg}`);
 }
+
+// Error used when the request never finishes connecting, so the caller can offer a fix
+class ConnectStuckError extends Error { }
 
 // Sends a POST request with Node's https module instead of fetch
 function postJson(url: string, headers: Record<string, string>, body: string): Promise<{ status: number; body: string }> {
@@ -42,6 +46,8 @@ function postJson(url: string, headers: Record<string, string>, body: string): P
 			autoSelectFamily: true
 		} as https.RequestOptions;
 
+		let handshakeDone = false;
+
 		const req = https.request(url, options, res => {
 			let data = '';
 			res.setEncoding('utf8');
@@ -49,6 +55,17 @@ function postJson(url: string, headers: Record<string, string>, body: string): P
 			res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data }));
 		});
 
+		// If the TLS handshake has not finished after 10 seconds, the connection is stuck
+		const connectTimer = setTimeout(() => {
+			if (!handshakeDone) {
+				req.destroy(new ConnectStuckError('could not connect to the server'));
+			}
+		}, CONNECT_TIMEOUT_MS);
+
+		req.on('socket', socket => {
+			socket.on('secureConnect', () => { handshakeDone = true; });
+		});
+		req.on('close', () => clearTimeout(connectTimer));
 		req.on('timeout', () => req.destroy(new Error(`no response after ${TIMEOUT_MS / 1000} seconds`)));
 		req.on('error', reject);
 
@@ -59,15 +76,8 @@ function postJson(url: string, headers: Record<string, string>, body: string): P
 
 export function activate(context: vscode.ExtensionContext) {
 
-	// Command 1: test command, shows the clipboard content
-	const helloCmd = vscode.commands.registerCommand('smart-paste.helloWorld', async () => {
-		const text = await vscode.env.clipboard.readText();
-		vscode.window.showInformationMessage(text);
-	});
-	context.subscriptions.push(helloCmd);
-
-	// Command 2: save the API key
-	const setKeyCmd = vscode.commands.registerCommand('smart-paste.setApiKey', async () => {
+	// Command 1: save the API key
+	const setKeyCmd = vscode.commands.registerCommand('clean-paste.setApiKey', async () => {
 		const key = await vscode.window.showInputBox({
 			prompt: 'Paste your API key',
 			password: true
@@ -79,15 +89,15 @@ export function activate(context: vscode.ExtensionContext) {
 	});
 	context.subscriptions.push(setKeyCmd);
 
-	// Command 3: the main command, fix the code and then paste it
-	const pasteCmd = vscode.commands.registerCommand('smart-paste.paste', async () => {
+	// Command 2: the main command, fix the code and then paste it
+	const pasteCmd = vscode.commands.registerCommand('clean-paste.paste', async () => {
 		const editor = vscode.window.activeTextEditor;
 		if (!editor) { return; }
 
 		// 1. Get the API key
 		const key = await context.secrets.get('apiKey');
 		if (!key) {
-			vscode.window.showErrorMessage('Run "Smart Paste: Set API Key" first.');
+			vscode.window.showErrorMessage('Run "Clean Paste: Set API Key" first.');
 			return;
 		}
 
@@ -98,7 +108,7 @@ export function activate(context: vscode.ExtensionContext) {
 		const baseUrl = provider === 'custom' ? config.get<string>('baseUrl', '') : preset.baseUrl;
 		const model = config.get<string>('model', '') || (preset ? preset.model : '');
 		if (!baseUrl || !model) {
-			vscode.window.showErrorMessage('Smart Paste: for custom, fill in both baseUrl and model in settings.');
+			vscode.window.showErrorMessage('Clean Paste: for custom, fill in both baseUrl and model in settings.');
 			return;
 		}
 		const url = baseUrl.replace(/\/$/, '') + '/chat/completions';
@@ -115,7 +125,7 @@ export function activate(context: vscode.ExtensionContext) {
 		try {
 			// 5. Send the code to the AI
 			const res = await vscode.window.withProgress(
-				{ location: vscode.ProgressLocation.Window, title: 'Smart Paste: fixing...' },
+				{ location: vscode.ProgressLocation.Window, title: 'Clean Paste: fixing...' },
 				() => postJson(
 					url,
 					{
@@ -133,7 +143,7 @@ export function activate(context: vscode.ExtensionContext) {
 			);
 
 			if (res.status < 200 || res.status >= 300) {
-				vscode.window.showErrorMessage(`Smart Paste: API error ${res.status}: ${res.body}`);
+				vscode.window.showErrorMessage(`Clean Paste: API error ${res.status}: ${res.body}`);
 				return;
 			}
 
@@ -144,7 +154,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 			// 7. Safety check: after normalizing both sides, the AI may only have removed characters
 			if (!isSubsequence(normalize(fixed), normalize(text))) {
-				vscode.window.showWarningMessage('Smart Paste: the AI changed the code, so the original was pasted instead.');
+				vscode.window.showWarningMessage('Clean Paste: the AI changed the code, so the original was pasted instead.');
 				fixed = text;
 			}
 
@@ -155,7 +165,23 @@ export function activate(context: vscode.ExtensionContext) {
 			await editor.edit(b => b.replace(editor.selection, out));
 		} catch (e) {
 			log(`ERROR: ${e}`);
-			vscode.window.showErrorMessage(`Smart Paste failed: ${e}`);
+			if (e instanceof ConnectStuckError) {
+				const fix = 'Turn off system certificates';
+				const choice = await vscode.window.showErrorMessage(
+					'Clean Paste: could not connect to the AI server. On some Macs, VS Code hangs while loading system certificates. Turning off the "http.systemCertificates" setting usually fixes this.',
+					fix
+				);
+				if (choice === fix) {
+					await vscode.workspace.getConfiguration('http').update('systemCertificates', false, vscode.ConfigurationTarget.Global);
+					const reload = 'Reload Window';
+					const next = await vscode.window.showInformationMessage('Setting changed. Reload the window to apply it.', reload);
+					if (next === reload) {
+						await vscode.commands.executeCommand('workbench.action.reloadWindow');
+					}
+				}
+			} else {
+				vscode.window.showErrorMessage(`Clean Paste failed: ${e}`);
+			}
 		}
 	});
 	context.subscriptions.push(pasteCmd);
