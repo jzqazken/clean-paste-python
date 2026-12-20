@@ -2,12 +2,13 @@
   "name": "clean-paste-python",
   "displayName": "Clean Paste for Python",
   "publisher": "jzqazken",
+  "icon": "icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/jzqazken/clean-paste-python.git"
   },
   "description": "Fix indentation and remove junk when pasting code from books, PDFs and web pages into Python files.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "engines": {
     "vscode": "^1.150.0"
   },
